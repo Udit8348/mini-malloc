@@ -9,6 +9,7 @@
 
 #include <pthread.h>    // pthread_t
 #include <stdlib.h>     // NULL
+#include <string.h>
 
 // metadata for heap blocks
 typedef struct header {
@@ -109,6 +110,41 @@ void free(void* ptr) {
     pthread_mutex_unlock(&freelist_lock);
 }
 
-// calloc
+// calloc: zero out a memory allocation and return
+void* calloc(size_t size, unsigned int quantity) {
+    // sanitize inputs for nonzero and overflow
+    if (!size || !quantity) return NULL;
+    size_t total_size = size * quantity;
+    if (size != total_size / quantity) return NULL;
 
-// realloc
+    // use malloc to handle internal free-list details
+    void* allocation = malloc(total_size);
+    if (!allocation) return NULL;
+
+    // clear
+    memset(allocation, 0, total_size);
+    return allocation;
+}
+
+// realloc: resize the provided memory allocation
+// as always, we must note that you cannot re-use the ptr passed into realloc because there is no guarantee it will be reallocated at the same address
+void* realloc(void* ptr, size_t size) {
+    // nothing allocated or allocate zero, just default to this
+    if (!ptr || !size) return malloc(size);
+
+    // extract metadata
+    header_t* metadata = (header_t*)(ptr-1);
+    unsigned int curr_size = metadata->size;
+    
+    // the current block is suitable for the request, so hand it back
+    if (curr_size > size) return ptr;
+    
+    void* allocation = malloc(size);
+    if (allocation) {
+        // dst, src, size
+        memcpy(allocation, ptr, size);
+        free(ptr);
+    }
+
+    return allocation;
+}
